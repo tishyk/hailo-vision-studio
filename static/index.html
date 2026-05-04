@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hailo-10H Image Processor</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #0f1117;
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 16px;
+  }
+  h1 { font-size: 1.6rem; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { color: #64748b; font-size: 0.9rem; margin-bottom: 36px; }
+  .card {
+    background: #1e2130;
+    border: 1px solid #2d3147;
+    border-radius: 12px;
+    padding: 28px;
+    width: 100%;
+    max-width: 620px;
+    margin-bottom: 20px;
+  }
+  .section-label {
+    font-size: 0.78rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: #64748b;
+    margin-bottom: 10px;
+  }
+  .model-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+  .model-btn {
+    background: #23263a;
+    border: 1.5px solid #2d3147;
+    border-radius: 8px;
+    padding: 10px 14px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color .15s, background .15s;
+    color: #e2e8f0;
+  }
+  .model-btn:hover { border-color: #4f52a0; background: #292d45; }
+  .model-btn.selected { border-color: #6366f1; background: #252840; }
+  .model-btn .model-name {
+    font-size: 0.88rem;
+    font-weight: 500;
+    display: block;
+    margin-bottom: 3px;
+  }
+  .model-btn .model-desc {
+    font-size: 0.82rem;
+    color: #94a3b8;
+    display: block;
+    margin-bottom: 4px;
+  }
+  .model-btn.selected .model-name { color: #a5b4fc; }
+  .badge {
+    display: inline-block;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.68rem;
+    font-weight: 500;
+    margin-left: 5px;
+    vertical-align: middle;
+  }
+  .badge-sr  { background: #1e3a5f; color: #93c5fd; }
+  .badge-enh { background: #1a3a2a; color: #6ee7b7; }
+  .model-good {
+    display: block;
+    font-size: 0.71rem;
+    color: #4ade80;
+    margin-top: 4px;
+    line-height: 1.3;
+  }
+  .model-poor {
+    display: block;
+    font-size: 0.71rem;
+    color: #f87171;
+    margin-top: 2px;
+    line-height: 1.3;
+  }
+  .drop-zone {
+    border: 2px dashed #3d4263;
+    border-radius: 10px;
+    padding: 36px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    margin-bottom: 16px;
+  }
+  .drop-zone:hover, .drop-zone.over {
+    border-color: #6366f1;
+    background: #23263a;
+  }
+  .drop-zone p { color: #64748b; font-size: 0.88rem; margin-top: 8px; }
+  #file-input { display: none; }
+  #preview-wrap { margin-top: 14px; display: none; }
+  #preview {
+    width: 100%; max-height: 240px; object-fit: contain;
+    border-radius: 8px; border: 1px solid #2d3147;
+  }
+  #preview-info { color: #94a3b8; font-size: 0.8rem; margin-top: 5px; }
+  .btn {
+    display: block; width: 100%; padding: 12px;
+    border: none; border-radius: 8px;
+    font-size: 1rem; font-weight: 600; cursor: pointer;
+    transition: background .2s, opacity .2s;
+  }
+  .btn-primary { background: #6366f1; color: #fff; margin-top: 16px; }
+  .btn-primary:hover { background: #4f46e5; }
+  .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+  .progress-wrap { display: none; margin-top: 16px; }
+  .progress-bar-bg {
+    background: #2d3147; border-radius: 6px;
+    height: 8px; overflow: hidden;
+  }
+  .progress-bar-fill {
+    background: #6366f1; height: 100%; width: 0%;
+    transition: width .3s ease; border-radius: 6px;
+  }
+  .progress-label { color: #94a3b8; font-size: 0.82rem; margin-top: 6px; }
+  .result-card { display: none; }
+  .result-card img {
+    width: 100%; border-radius: 8px; border: 1px solid #2d3147;
+  }
+  .result-meta { color: #94a3b8; font-size: 0.8rem; margin: 8px 0 14px; }
+  .btn-download { background: #10b981; color: #fff; }
+  .btn-download:hover { background: #059669; }
+  .error-box {
+    background: #2d1a1a; border: 1px solid #7f1d1d;
+    border-radius: 8px; padding: 12px 16px;
+    color: #fca5a5; font-size: 0.86rem;
+    display: none; margin-top: 12px;
+  }
+</style>
+</head>
+<body>
+<h1>Hailo-10H Image Processor</h1>
+<p class="subtitle">Local AI inference &middot; Raspberry Pi 5 &middot; no cloud</p>
+
+<div class="card">
+  <div class="section-label">Select model</div>
+  <div class="model-grid" id="model-grid">
+    <p style="color:#64748b;font-size:.85rem">Loading models...</p>
+  </div>
+
+  <div class="section-label">Upload image</div>
+  <div class="drop-zone" id="drop-zone">
+    <svg width="36" height="36" fill="none" stroke="#4f5680" stroke-width="1.5"
+         viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round"
+            d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021
+               18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+    </svg>
+    <p>Drop an image here, or
+      <strong style="color:#6366f1">click to browse</strong></p>
+    <p>JPG &middot; PNG &middot; BMP &middot; TIFF &mdash; any resolution</p>
+    <input type="file" id="file-input" accept="image/*">
+  </div>
+
+  <div id="preview-wrap">
+    <img id="preview" alt="Preview">
+    <div id="preview-info"></div>
+  </div>
+
+  <button class="btn btn-primary" id="process-btn" disabled>
+    Process with Hailo-10H
+  </button>
+
+  <div class="progress-wrap" id="progress-wrap">
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="prog-fill"></div>
+    </div>
+    <div class="progress-label" id="prog-label">Starting...</div>
+  </div>
+
+  <div class="error-box" id="error-box"></div>
+</div>
+
+<div class="card result-card" id="result-card">
+  <div class="section-label">Result</div>
+  <img id="result-img" alt="Result">
+  <div class="result-meta" id="result-meta"></div>
+  <a class="btn btn-download" id="download-btn" href="#" download>
+    Download processed image
+  </a>
+</div>
+
+<script>
+let selectedModel = null;
+let selectedFile  = null;
+let pollTimer     = null;
+
+const modelGrid   = document.getElementById('model-grid');
+const dropZone    = document.getElementById('drop-zone');
+const fileInput   = document.getElementById('file-input');
+const previewWrap = document.getElementById('preview-wrap');
+const preview     = document.getElementById('preview');
+const previewInfo = document.getElementById('preview-info');
+const processBtn  = document.getElementById('process-btn');
+const progressWrap= document.getElementById('progress-wrap');
+const progFill    = document.getElementById('prog-fill');
+const progLabel   = document.getElementById('prog-label');
+const errorBox    = document.getElementById('error-box');
+const resultCard  = document.getElementById('result-card');
+const resultImg   = document.getElementById('result-img');
+const resultMeta  = document.getElementById('result-meta');
+const downloadBtn = document.getElementById('download-btn');
+
+const MODEL_INFO = {
+  'real_esrgan_x2': {
+    good: 'Real photos, old scans, video frames, JPEG artifacts',
+    poor: 'Already sharp or clean images'
+  },
+  'dncnn_color_blind': {
+    good: 'Noisy color photos, high-ISO shots, scanned photos with grain',
+    poor: 'Already clean images — may slightly soften fine detail'
+  },
+  'dncnn3': {
+    good: 'Noisy black and white photos, grayscale scans with grain',
+    poor: 'Color photos — processes luma only, colors preserved via YCbCr'
+  },
+  'zero_dce': {
+    good: 'Dark or underexposed photos, night shots',
+    poor: 'Already well-lit or bright images'
+  },
+  'ddcolor_cpu': {
+    good: 'Black and white photos — best quality, full resolution AI colorization',
+    poor: 'Already color images — slower than Hailo models (~5s)'
+  }
+};
+
+async function loadModels() {
+  try {
+    const r = await fetch('/models');
+    const models = await r.json();
+    modelGrid.innerHTML = '';
+
+    // Filter out non-working models
+    const filtered = models.filter(m =>
+      m.id !== 'ddcolor_tiny' && m.id !== 'colorization_eccv16');
+
+    filtered.forEach((m, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'model-btn';
+      btn.dataset.id = m.id;
+      const badgeClass = m.type === 'enhancement' ? 'badge-enh' : 'badge-sr';
+      const badgeText  = m.type === 'enhancement' ? 'Enhance' : 'Upscale';
+      const info = MODEL_INFO[m.id] || {};
+      const goodHtml = info.good
+        ? '<span class="model-good">&#10003; ' + info.good + '</span>' : '';
+      const poorHtml = info.poor
+        ? '<span class="model-poor">&#10007; ' + info.poor + '</span>' : '';
+      btn.innerHTML =
+        '<span class="model-name">' + m.label +
+        ' <span class="badge ' + badgeClass + '">' + badgeText + '</span>' +
+        '</span>' +
+        '<span class="model-desc">' + m.description + '</span>' +
+        goodHtml + poorHtml;
+      btn.addEventListener('click', () => selectModel(m.id, btn));
+      modelGrid.appendChild(btn);
+      if (i === 0) selectModel(m.id, btn);
+    });
+  } catch(e) {
+    modelGrid.innerHTML =
+      '<p style="color:#f87171;font-size:.85rem">Failed to load models</p>';
+  }
+}
+
+function selectModel(id, btn) {
+  selectedModel = id;
+  document.querySelectorAll('.model-btn')
+          .forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  updateBtn();
+}
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => {
+  e.preventDefault(); dropZone.classList.add('over');
+});
+dropZone.addEventListener('dragleave', () =>
+  dropZone.classList.remove('over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('over');
+  if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) setFile(fileInput.files[0]);
+});
+
+function setFile(f) {
+  selectedFile = f;
+  const url = URL.createObjectURL(f);
+  preview.src = url;
+  previewWrap.style.display = 'block';
+  const img = new Image();
+  img.onload = () => {
+    previewInfo.textContent =
+      f.name + '  x  ' +
+      img.naturalWidth + 'x' + img.naturalHeight + '  x  ' +
+      (f.size / 1024).toFixed(0) + ' KB';
+  };
+  img.src = url;
+  resultCard.style.display = 'none';
+  errorBox.style.display   = 'none';
+  updateBtn();
+}
+
+function updateBtn() {
+  processBtn.disabled = !(selectedModel && selectedFile);
+}
+
+processBtn.addEventListener('click', async () => {
+  if (!selectedFile || !selectedModel) return;
+  processBtn.disabled        = true;
+  progressWrap.style.display = 'block';
+  progFill.style.width       = '0%';
+  progLabel.textContent      = 'Uploading...';
+  errorBox.style.display     = 'none';
+  resultCard.style.display   = 'none';
+
+  const fd = new FormData();
+  fd.append('image', selectedFile, selectedFile.name);
+  fd.append('model', selectedModel);
+
+  let resp;
+  try {
+    resp = await fetch('/upload', { method: 'POST', body: fd });
+  } catch(e) {
+    showError('Network error: ' + e.message);
+    return;
+  }
+  if (!resp.ok) {
+    showError('Upload failed: ' + await resp.text());
+    return;
+  }
+
+  progLabel.textContent = 'Processing on Hailo-10H...';
+  pollTimer = setInterval(pollProgress, 800);
+});
+
+async function pollProgress() {
+  try {
+    const r = await fetch('/progress');
+    const d = await r.json();
+
+    if (d.error) {
+      clearInterval(pollTimer);
+      showError(d.error);
+      processBtn.disabled = false;
+      return;
+    }
+
+    const pct = d.total > 0 ? Math.round(d.done / d.total * 100) : 0;
+    progFill.style.width  = pct + '%';
+    progLabel.textContent = d.running
+      ? 'Tile ' + d.done + ' / ' + d.total + '  (' + pct + '%)'
+      : 'Finalising...';
+
+    if (!d.running && d.done === d.total && d.output_name) {
+      clearInterval(pollTimer);
+      showResult(d.output_name, d.elapsed_ms, d.tiles_total, d.model_label);
+    }
+  } catch(e) {}
+}
+
+function showResult(filename, elapsed_ms, tiles, modelLabel) {
+  const url = '/outputs/' + encodeURIComponent(filename);
+  downloadBtn.href     = url;
+  downloadBtn.download = filename;
+  resultMeta.textContent = 'Loading result info...';
+
+  resultImg.onload = function() {
+    fetch(url)
+      .then(r => r.blob())
+      .then(blob => {
+        resultMeta.textContent =
+          filename + '  &middot;  ' +
+          resultImg.naturalWidth + 'x' + resultImg.naturalHeight + '  &middot;  ' +
+          (blob.size / 1024).toFixed(0) + ' KB  &middot;  ' +
+          (modelLabel || selectedModel) + '  &middot;  ' +
+          (elapsed_ms / 1000).toFixed(1) + ' s  &middot;  ' +
+          tiles + ' tiles';
+      });
+  };
+  resultImg.src = url + '?t=' + Date.now();
+
+  resultCard.style.display   = 'block';
+  progressWrap.style.display = 'none';
+  processBtn.disabled        = false;
+  progFill.style.width       = '100%';
+}
+
+function showError(msg) {
+  clearInterval(pollTimer);
+  errorBox.textContent       = 'Error: ' + msg;
+  errorBox.style.display     = 'block';
+  progressWrap.style.display = 'none';
+  processBtn.disabled        = false;
+}
+
+loadModels();
+</script>
+</body>
+</html>
